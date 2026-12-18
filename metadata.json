@@ -1,0 +1,6 @@
+{
+  "name": "ClairAlias",
+  "description": "Gestionnaire local et sécurisé par lots pour vos adresses Masquer mon e-mail iCloud+.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
