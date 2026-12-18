@@ -187,6 +187,17 @@ export const AliasManagerView: React.FC<AliasManagerViewProps> = ({
   };
 
   const selectedArray = useMemo(() => Array.from(selectedIds), [selectedIds]);
+  const selectedQueuedIds = useMemo(
+    () =>
+      aliases
+        .filter((a) => selectedIds.has(a.anonymousId) && a.queuedAction !== 'none')
+        .map((a) => a.anonymousId),
+    [aliases, selectedIds]
+  );
+  const allQueuedIds = useMemo(
+    () => aliases.filter((a) => a.queuedAction !== 'none').map((a) => a.anonymousId),
+    [aliases]
+  );
 
   return (
     <div className="space-y-6">
@@ -434,14 +445,16 @@ export const AliasManagerView: React.FC<AliasManagerViewProps> = ({
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => onQueueBatchAction(selectedArray, 'none')}
-              className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Retirer de la file
-            </button>
+            {selectedQueuedIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onQueueBatchAction(selectedQueuedIds, 'none')}
+                className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-slate-200 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Retirer de la file ({selectedQueuedIds.length})
+              </button>
+            )}
 
             <button
               type="button"
@@ -467,7 +480,14 @@ export const AliasManagerView: React.FC<AliasManagerViewProps> = ({
               Générez le script auditable pour les appliquer sur iCloud.com, ou simulez-les localement.
             </span>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onQueueBatchAction(allQueuedIds, 'none')}
+              className="h-9 px-3 text-xs font-medium text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            >
+              Vider la file
+            </button>
             <button
               type="button"
               onClick={onApplyLocalSimulation}
