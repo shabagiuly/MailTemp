@@ -32,10 +32,3 @@ export type SortField = 'createTimestamp' | 'label' | 'domain' | 'isActive';
 export type SortDirection = 'asc' | 'desc';
 
 export type AppView = 'manager' | 'bridge' | 'security';
-
-export interface ChatMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  timestamp: number;
-}

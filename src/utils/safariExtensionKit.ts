@@ -3,7 +3,6 @@ import type { HideMyEmailAlias } from '../types';
 export interface BatchPayload {
   version: 1;
   createdAt: string;
-  dryRun: boolean;
   deactivate: Array<{ id: string; label: string; hme: string }>;
   reactivate: Array<{ id: string; label: string; hme: string }>;
   deleteList: Array<{
@@ -14,14 +13,10 @@ export interface BatchPayload {
   }>;
 }
 
-export function buildBatchPayload(
-  aliases: HideMyEmailAlias[],
-  dryRun: boolean
-): BatchPayload {
+export function buildBatchPayload(aliases: HideMyEmailAlias[]): BatchPayload {
   return {
     version: 1,
     createdAt: new Date().toISOString(),
-    dryRun,
     deactivate: aliases
       .filter((a) => a.queuedAction === 'deactivate' && a.isActive)
       .map((a) => ({ id: a.anonymousId, label: a.label, hme: a.hme })),
@@ -77,12 +72,11 @@ export function generateSafariBookmarklet(appUrl: string): string {
  */
 export function generateBatchBookmarklet(payload: BatchPayload): string {
   const compact = {
-    dryRun: payload.dryRun,
     d: payload.deactivate.map((x) => [x.id, x.label]),
     r: payload.reactivate.map((x) => [x.id, x.label]),
     x: payload.deleteList.map((x) => [x.id, x.label, x.needsDeactivateFirst ? 1 : 0]),
   };
-  const code = `(async()=>{try{if(!location.hostname.endsWith('icloud.com')){alert('Ouvrez d\\'abord icloud.com/icloudplus/ (Masquer mon e-mail), puis touchez ce favori.');return;}const C=${JSON.stringify(compact)};const s=(ms)=>new Promise(r=>setTimeout(r,ms));const urls=performance.getEntriesByType('resource').map(x=>x.name);const r=urls.find(u=>u.includes('/hme/list'))||urls.find(u=>u.includes('maildomainws.icloud.com'));if(!r&&!C.dryRun){alert('Ouvrez d\\'abord la liste Masquer mon e-mail sur icloud.com/icloudplus/.');return;}const u=r?new URL(r):null;const origin=u?u.origin:'';const q=u?u.search:'';const post=(ep,id,ct)=>fetch(origin+'/v1/hme/'+ep+q,{method:'POST',credentials:'include',headers:{'Content-Type':ct},body:JSON.stringify({anonymousId:id})});const go=async(ep,id)=>{if(C.dryRun)return;let res=await post(ep,id,'text/plain');if(res.status===415)res=await post(ep,id,'application/json');const data=await res.json().catch(()=>null);if(!res.ok||(data&&data.success===false)){const m=(data&&data.error&&data.error.errorMessage)||('HTTP '+res.status);throw new Error(ep+' ('+m+')');}};let ok=0;const errs=[];const run=async(label,fn)=>{try{await fn();ok++;}catch(e){errs.push(label+': '+e.message);}await s(450);};for(const [id,lbl] of C.d){await run(lbl||id,()=>go('deactivate',id));}for(const [id,lbl] of C.r){await run(lbl||id,()=>go('reactivate',id));}for(const [id,lbl,nd] of C.x){await run(lbl||id,async()=>{if(nd){await go('deactivate',id);await s(450);}await go('delete',id);});}const head=(C.dryRun?'[SIMULATION] ':'')+'Terminé : '+ok+' action(s) réussie(s)';alert(errs.length?head+', '+errs.length+' échec(s).\\n'+errs.slice(0,3).join('\\n'):head+'. Rechargez iCloud+.');}catch(e){alert('Erreur : '+e.message);}})();`;
+  const code = `(async()=>{try{if(!location.hostname.endsWith('icloud.com')){alert('Ouvrez d\\'abord icloud.com/icloudplus/ (Masquer mon e-mail), puis touchez ce favori.');return;}const C=${JSON.stringify(compact)};const s=(ms)=>new Promise(r=>setTimeout(r,ms));const urls=performance.getEntriesByType('resource').map(x=>x.name);const r=urls.find(u=>u.includes('/hme/list'))||urls.find(u=>u.includes('maildomainws.icloud.com'));if(!r){alert('Ouvrez d\\'abord la liste Masquer mon e-mail sur icloud.com/icloudplus/.');return;}const u=new URL(r);const origin=u.origin;const q=u.search;const post=(ep,id,ct)=>fetch(origin+'/v1/hme/'+ep+q,{method:'POST',credentials:'include',headers:{'Content-Type':ct},body:JSON.stringify({anonymousId:id})});const go=async(ep,id)=>{let res=await post(ep,id,'text/plain');if(res.status===415)res=await post(ep,id,'application/json');const data=await res.json().catch(()=>null);if(!res.ok||(data&&data.success===false)){const m=(data&&data.error&&data.error.errorMessage)||('HTTP '+res.status);throw new Error(ep+' ('+m+')');}};let ok=0;const errs=[];const run=async(label,fn)=>{try{await fn();ok++;}catch(e){errs.push(label+': '+e.message);}await s(450);};for(const [id,lbl] of C.d){await run(lbl||id,()=>go('deactivate',id));}for(const [id,lbl] of C.r){await run(lbl||id,()=>go('reactivate',id));}for(const [id,lbl,nd] of C.x){await run(lbl||id,async()=>{if(nd){await go('deactivate',id);await s(450);}await go('delete',id);});}const head='Terminé : '+ok+' action(s) réussie(s)';alert(errs.length?head+', '+errs.length+' échec(s).\\n'+errs.slice(0,3).join('\\n'):head+'. Rechargez iCloud+.');}catch(e){alert('Erreur : '+e.message);}})();`;
   return `javascript:${encodeURIComponent(code)}`;
 }
 
@@ -176,13 +170,12 @@ export function getSafariExtensionFiles(appUrl: string): ExtensionFileSpec[] {
 
   async function executeBatchOnICloud(batch) {
     const ep = detectHmeEndpoint();
-    if (!ep && !batch.dryRun) {
+    if (!ep) {
       throw new Error('Ouvrez la section Masquer mon e-mail sur icloud.com pour détecter votre nœud iCloud.');
     }
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // Les mutations HME utilisent /v1/hme/* avec Content-Type: text/plain pour éviter le preflight CORS sur Safari.
     const callHme = async (action, anonymousId) => {
-      if (batch.dryRun) return { simulated: true };
       const res = await fetch(\`\${ep.origin}/v1/hme/\${action}\${ep.query}\`, {
         method: 'POST',
         credentials: 'include',

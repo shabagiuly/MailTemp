@@ -26,8 +26,7 @@ export const ICLOUD_EXPORT_SNIPPET = `// 1. Connectez-vous sur https://www.iclou
 })();`;
 
 export function generateBatchExecutionScript(
-  aliases: HideMyEmailAlias[],
-  dryRun: boolean
+  aliases: HideMyEmailAlias[]
 ): string {
   const toDeactivate = aliases
     .filter((a) => a.queuedAction === 'deactivate' && a.isActive)
@@ -47,7 +46,6 @@ export function generateBatchExecutionScript(
     }));
 
   const payload = {
-    dryRun,
     deactivate: toDeactivate,
     reactivate: toReactivate,
     deleteList: toDelete,
@@ -65,21 +63,17 @@ export function generateBatchExecutionScript(
     urls.find((u) => u.includes('/hme/list')) ||
     urls.find((u) => u.includes('maildomainws.icloud.com'));
 
-  if (!listReq && !CONFIG.dryRun) {
+  if (!listReq) {
     throw new Error('Ouvrez d’abord le panneau « Masquer mon e-mail » sur icloud.com/icloudplus/ pour détecter votre nœud pXX-maildomainws.');
   }
 
-  const parsedUrl = listReq ? new URL(listReq) : null;
-  const origin = parsedUrl ? parsedUrl.origin : '';
-  const query = parsedUrl ? parsedUrl.search : '';
+  const parsedUrl = new URL(listReq);
+  const origin = parsedUrl.origin;
+  const query = parsedUrl.search;
 
   // Les actions deactivate/reactivate/delete utilisent toujours /v1/hme/*
   // et Content-Type: text/plain pour rester en requête CORS simple (sans preflight OPTIONS bloqué par Safari).
   async function callHme(endpoint, anonymousId) {
-    if (CONFIG.dryRun) {
-      console.log('[SIMULATION]', endpoint, anonymousId);
-      return { success: true };
-    }
     const res = await fetch(\`\${origin}/v1/hme/\${endpoint}\${query}\`, {
       method: 'POST',
       credentials: 'include',
@@ -94,7 +88,7 @@ export function generateBatchExecutionScript(
     return data;
   }
 
-  console.log(\`Démarrage ClairAlias (dryRun=\${CONFIG.dryRun})\`);
+  console.log('Démarrage ClairAlias...');
   let ok = 0;
   let ko = 0;
 

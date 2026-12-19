@@ -5,33 +5,21 @@ import {
   Menu,
   ShieldCheck,
   Smartphone,
-  Sparkles,
   Upload,
   X,
 } from 'lucide-react';
 import { AliasManagerView } from './components/AliasManagerView';
 import { ICloudBridgeView } from './components/ICloudBridgeView';
-import { PrivacyAssistantDrawer } from './components/PrivacyAssistantDrawer';
 import { SecurityFeasibilityView } from './components/SecurityFeasibilityView';
 import { parseICloudImport, SAMPLE_ALIASES } from './data/sampleAliases';
 import { decodeBase64UrlUtf8 } from './utils/safariExtensionKit';
 import type {
   AppView,
-  ChatMessage,
   HideMyEmailAlias,
   QueuedAction,
 } from './types';
 
 const ALIASES_STORAGE_KEY = 'clairalias_aliases_v1';
-const CHAT_STORAGE_KEY = 'clairalias_chat_v1';
-
-const INITIAL_CHAT_MESSAGE: ChatMessage = {
-  id: 'welcome',
-  role: 'assistant',
-  content:
-    'Bonjour. Je peux vous expliquer pourquoi Apple ne permet pas de connexion directe tierce à « Masquer mon e-mail », comment vérifier la sécurité du script local iCloud.com, ou vous aider à classer les domaines de vos alias avant de les désactiver ou supprimer par lots.',
-  timestamp: Date.now(),
-};
 
 const VIEW_TITLES: Record<AppView, string> = {
   manager: "Gestionnaire d'alias",
@@ -42,7 +30,6 @@ const VIEW_TITLES: Record<AppView, string> = {
 export default function App() {
   const [activeView, setActiveView] = useState<AppView>('manager');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [assistantOpen, setAssistantOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
 
   const [aliases, setAliases] = useState<HideMyEmailAlias[]>(() => {
@@ -74,21 +61,6 @@ export default function App() {
   const [modalPasteText, setModalPasteText] = useState('');
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => {
-    try {
-      const saved = localStorage.getItem(CHAT_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as ChatMessage[];
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {
-      // Fallback to welcome message
-    }
-    return [INITIAL_CHAT_MESSAGE];
-  });
-  const [chatLoading, setChatLoading] = useState(false);
-  const [chatError, setChatError] = useState<string | null>(null);
-
   useEffect(() => {
     try {
       if (!isSampleMode) {
@@ -98,14 +70,6 @@ export default function App() {
       // Ignore storage quota errors
     }
   }, [aliases, isSampleMode]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(chatMessages));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [chatMessages]);
 
   // Automatic import from Safari Bookmarklet (#import=<base64url>) or Safari Extension (postMessage)
   useEffect(() => {
@@ -224,39 +188,6 @@ export default function App() {
     setIsSampleMode(false);
   };
 
-  const handleApplyLocalSimulation = () => {
-    let deactivated = 0;
-    let reactivated = 0;
-    let deleted = 0;
-
-    setAliases((prev) =>
-      prev
-        .filter((a) => {
-          if (a.queuedAction === 'delete') {
-            deleted += 1;
-            return false;
-          }
-          return true;
-        })
-        .map((a) => {
-          if (a.queuedAction === 'deactivate') {
-            deactivated += 1;
-            return { ...a, isActive: false, queuedAction: 'none' };
-          }
-          if (a.queuedAction === 'reactivate') {
-            reactivated += 1;
-            return { ...a, isActive: true, queuedAction: 'none' };
-          }
-          return a;
-        })
-    );
-    setSelectedIds(new Set());
-    setIsSampleMode(false);
-    showToast(
-      `État local mis à jour : ${deactivated} désactivée(s), ${reactivated} réactivée(s), ${deleted} supprimée(s).`
-    );
-  };
-
   const handleImportText = (raw: string) => {
     setImportError(null);
     setImportSuccess(null);
@@ -291,74 +222,10 @@ export default function App() {
 
   const handleClearAllLocalData = () => {
     localStorage.removeItem(ALIASES_STORAGE_KEY);
-    localStorage.removeItem(CHAT_STORAGE_KEY);
     setAliases([]);
     setSelectedIds(new Set());
-    setChatMessages([INITIAL_CHAT_MESSAGE]);
     setIsSampleMode(false);
     showToast('Toutes les données locales ont été effacées.');
-  };
-
-  const sendMessageToAssistant = async (content: string) => {
-    const userMsg: ChatMessage = {
-      id: `u-${Date.now()}`,
-      role: 'user',
-      content,
-      timestamp: Date.now(),
-    };
-
-    const nextHistory = [...chatMessages, userMsg];
-    setChatMessages(nextHistory);
-    setChatLoading(true);
-    setChatError(null);
-
-    try {
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: nextHistory
-            .filter((m) => m.id !== 'welcome')
-            .map((m) => ({ role: m.role, content: m.content })),
-        }),
-      });
-
-      const contentType = res.headers.get('content-type') || '';
-      if (res.status === 404 || res.status === 405 || !contentType.includes('application/json')) {
-        throw new Error(
-          "L'assistant IA optionnel nécessite un serveur backend et n'est pas disponible sur un hébergement statique comme GitHub Pages. Toutes les autres fonctions (gestion, filtres, favoris Safari, import/export) fonctionnent à 100 % en local."
-        );
-      }
-
-      const data = (await res.json()) as { reply?: string; error?: string };
-      if (!res.ok || !data.reply) {
-        throw new Error(
-          data.error || "Impossible d'obtenir une réponse de l'assistant."
-        );
-      }
-
-      const assistantMsg: ChatMessage = {
-        id: `a-${Date.now()}`,
-        role: 'assistant',
-        content: data.reply,
-        timestamp: Date.now(),
-      };
-      setChatMessages((prev) => [...prev, assistantMsg]);
-    } catch (err: unknown) {
-      setChatError(
-        err instanceof Error
-          ? err.message
-          : "Erreur de communication avec l'assistant."
-      );
-    } finally {
-      setChatLoading(false);
-    }
-  };
-
-  const handleAskAssistantForSelection = (domainsAndLabels: string[]) => {
-    setAssistantOpen(true);
-    const prompt = `Voici uniquement les libellés et domaines des ${domainsAndLabels.length} alias que j'ai sélectionnés (sans aucune adresse e-mail). Peux-tu me conseiller lesquels garder, désactiver par prudence, ou supprimer ?\n\n${domainsAndLabels.join('\n')}`;
-    void sendMessageToAssistant(prompt);
   };
 
   const queuedCount = aliases.filter((a) => a.queuedAction !== 'none').length;
@@ -516,14 +383,6 @@ export default function App() {
           <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={() => setAssistantOpen((o) => !o)}
-              className="h-9 px-3.5 inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-blue-700" />
-              Assistant IA
-            </button>
-            <button
-              type="button"
               onClick={() => setImportModalOpen(true)}
               className="h-9 px-4 inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
@@ -560,10 +419,8 @@ export default function App() {
               onSelectAllVisible={handleSelectAllVisible}
               onClearSelection={() => setSelectedIds(new Set())}
               onQueueBatchAction={handleQueueBatchAction}
-              onApplyLocalSimulation={handleApplyLocalSimulation}
               onOpenBridge={() => setActiveView('bridge')}
               onOpenImportModal={() => setImportModalOpen(true)}
-              onAskAssistantForSelection={handleAskAssistantForSelection}
             />
           )}
 
@@ -572,7 +429,6 @@ export default function App() {
               aliases={aliases}
               onImportText={handleImportText}
               onResetSampleData={handleResetSampleData}
-              onApplyLocalSimulation={handleApplyLocalSimulation}
               importError={importError}
               importSuccess={importSuccess}
             />
@@ -701,20 +557,6 @@ export default function App() {
           </div>
         </div>
       )}
-
-      {/* Gemini Privacy & Triage Assistant Drawer */}
-      <PrivacyAssistantDrawer
-        isOpen={assistantOpen}
-        onClose={() => setAssistantOpen(false)}
-        messages={chatMessages}
-        isLoading={chatLoading}
-        error={chatError}
-        onSendMessage={(msg) => void sendMessageToAssistant(msg)}
-        onResetConversation={() => {
-          setChatMessages([INITIAL_CHAT_MESSAGE]);
-          setChatError(null);
-        }}
-      />
     </div>
   );
 }

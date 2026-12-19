@@ -58,7 +58,7 @@ export const SecurityFeasibilityView: React.FC<SecurityFeasibilityViewProps> = (
               <strong>100 % local dans le navigateur :</strong> votre liste importée reste dans le <span className="font-mono text-xs">localStorage</span> de votre appareil, sans base de données distante.
             </li>
             <li>
-              <strong>Script transparent et vérifiable :</strong> vous lisez exactement les appels <span className="font-mono text-xs">hme/deactivate</span> et <span className="font-mono text-xs">hme/delete</span> avant exécution, avec mode simulation par défaut.
+              <strong>Script transparent et vérifiable :</strong> vous lisez exactement les appels <span className="font-mono text-xs">hme/deactivate</span> et <span className="font-mono text-xs">hme/delete</span> avant de les lancer depuis votre session iCloud.
             </li>
           </ul>
         </div>
@@ -101,7 +101,7 @@ export const SecurityFeasibilityView: React.FC<SecurityFeasibilityViewProps> = (
               Contrôle de vos données locales
             </h3>
             <p className="mt-0.5 text-xs text-slate-500">
-              Effacez à tout moment les alias importés et l'historique de discussion conservés dans votre navigateur.
+              Effacez à tout moment les alias importés conservés dans votre navigateur.
             </p>
           </div>
         </div>

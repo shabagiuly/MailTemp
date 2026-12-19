@@ -1,5 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
   Check,
   CheckCircle2,
@@ -8,7 +10,6 @@ import {
   PauseCircle,
   RotateCcw,
   Search,
-  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -30,10 +31,8 @@ interface AliasManagerViewProps {
   onSelectAllVisible: (visibleIds: string[]) => void;
   onClearSelection: () => void;
   onQueueBatchAction: (ids: string[], action: QueuedAction) => void;
-  onApplyLocalSimulation: () => void;
   onOpenBridge: () => void;
   onOpenImportModal: () => void;
-  onAskAssistantForSelection: (domainsAndLabels: string[]) => void;
 }
 
 const DATE_FORMATTER = new Intl.DateTimeFormat('fr-FR', {
@@ -41,6 +40,23 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('fr-FR', {
   month: 'short',
   year: 'numeric',
 });
+
+const SORT_OPTIONS: { field: SortField; label: string }[] = [
+  { field: 'createTimestamp', label: 'Date de création' },
+  { field: 'label', label: 'Service' },
+  { field: 'domain', label: 'Domaine' },
+  { field: 'isActive', label: 'Statut' },
+];
+
+function getSortDirectionLabel(field: SortField, dir: SortDirection): string {
+  if (field === 'createTimestamp') {
+    return dir === 'desc' ? 'Plus récents d’abord' : 'Plus anciens d’abord';
+  }
+  if (field === 'isActive') {
+    return dir === 'desc' ? 'Actifs d’abord' : 'Désactivés d’abord';
+  }
+  return dir === 'asc' ? 'A → Z' : 'Z → A';
+}
 
 export const AliasManagerView: React.FC<AliasManagerViewProps> = ({
   aliases,
@@ -50,10 +66,8 @@ export const AliasManagerView: React.FC<AliasManagerViewProps> = ({
   onSelectAllVisible,
   onClearSelection,
   onQueueBatchAction,
-  onApplyLocalSimulation,
   onOpenBridge,
   onOpenImportModal,
-  onAskAssistantForSelection,
 }) => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -146,7 +160,7 @@ export const AliasManagerView: React.FC<AliasManagerViewProps> = ({
       setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortField(field);
-      setSortDir(field === 'createTimestamp' ? 'desc' : 'asc');
+      setSortDir(field === 'createTimestamp' || field === 'isActive' ? 'desc' : 'asc');
     }
   };
 
@@ -169,21 +183,6 @@ export const AliasManagerView: React.FC<AliasManagerViewProps> = ({
     link.download = `clairalias-export-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
-  };
-
-  const handleAnalyzeSelection = () => {
-    const targets = aliases.filter((a) => selectedIds.has(a.anonymousId));
-    const lines = targets.map((a) => {
-      const domainPart = a.domain ? a.domain : 'domaine non renseigné';
-      const ageDays = Math.max(
-        1,
-        Math.round((Date.now() - a.createTimestamp) / 86_400_000)
-      );
-      return `- ${a.label} (${domainPart}, statut actuel : ${
-        a.isActive ? 'actif' : 'désactivé'
-      }, âge : ~${ageDays} jours${a.note ? `, note : ${a.note}` : ''})`;
-    });
-    onAskAssistantForSelection(lines);
   };
 
   const selectedArray = useMemo(() => Array.from(selectedIds), [selectedIds]);
@@ -337,7 +336,7 @@ export const AliasManagerView: React.FC<AliasManagerViewProps> = ({
         {/* Smart Presets row */}
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
           <span className="text-xs font-medium text-slate-500 mr-1">
-            Tris rapides :
+            Filtres rapides :
           </span>
           {(
             [
@@ -365,6 +364,40 @@ export const AliasManagerView: React.FC<AliasManagerViewProps> = ({
           ))}
           <span className="ml-auto text-xs text-slate-400 hidden sm:inline">
             Astuce : maintenez Maj (Shift) pour sélectionner une plage de lignes
+          </span>
+        </div>
+
+        {/* Visual Sort row (visible on mobile and desktop) */}
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+          <span className="text-xs font-medium text-slate-500 mr-1">
+            Trier par :
+          </span>
+          {SORT_OPTIONS.map((option) => {
+            const isActive = sortField === option.field;
+            return (
+              <button
+                key={option.field}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => handleSort(option.field)}
+                className={`px-2.5 py-1 inline-flex items-center gap-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+                  isActive
+                    ? 'bg-blue-700 border-blue-700 text-white'
+                    : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                {option.label}
+                {isActive &&
+                  (sortDir === 'asc' ? (
+                    <ArrowUp className="w-3 h-3" aria-hidden="true" />
+                  ) : (
+                    <ArrowDown className="w-3 h-3" aria-hidden="true" />
+                  ))}
+              </button>
+            );
+          })}
+          <span className="text-xs font-medium text-blue-700 sm:ml-1 whitespace-nowrap">
+            · {getSortDirectionLabel(sortField, sortDir)}
           </span>
         </div>
       </div>
@@ -455,15 +488,6 @@ export const AliasManagerView: React.FC<AliasManagerViewProps> = ({
                 Retirer de la file ({selectedQueuedIds.length})
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={handleAnalyzeSelection}
-              className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-medium bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              Avis IA (domaines seuls)
-            </button>
           </div>
         </div>
       )}
@@ -477,7 +501,7 @@ export const AliasManagerView: React.FC<AliasManagerViewProps> = ({
               ? 'actions en attente dans votre file locale.'
               : 'action en attente dans votre file locale.'}{' '}
             <span className="text-slate-600">
-              Générez le script auditable pour les appliquer sur iCloud.com, ou simulez-les localement.
+              Générez le script ou le favori Safari pour les appliquer directement sur iCloud.com.
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -487,13 +511,6 @@ export const AliasManagerView: React.FC<AliasManagerViewProps> = ({
               className="h-9 px-3 text-xs font-medium text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
             >
               Vider la file
-            </button>
-            <button
-              type="button"
-              onClick={onApplyLocalSimulation}
-              className="h-9 px-3 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
-            >
-              Simuler localement
             </button>
             <button
               type="button"
@@ -647,45 +664,139 @@ export const AliasManagerView: React.FC<AliasManagerViewProps> = ({
                       className="w-4 h-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600 cursor-pointer"
                     />
                   </th>
-                  <th className="px-3 py-3">
+                  <th
+                    aria-sort={
+                      sortField === 'label'
+                        ? sortDir === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : 'none'
+                    }
+                    className={`px-3 py-3 transition-colors ${
+                      sortField === 'label'
+                        ? 'bg-blue-50/80 text-blue-800 font-semibold shadow-[inset_0_-2px_0_0_rgb(29,78,216)]'
+                        : ''
+                    }`}
+                  >
                     <button
                       type="button"
                       onClick={() => handleSort('label')}
-                      className="inline-flex items-center gap-1 hover:text-slate-900 whitespace-nowrap"
+                      className={`inline-flex items-center gap-1 whitespace-nowrap ${
+                        sortField === 'label' ? 'text-blue-800' : 'hover:text-slate-900'
+                      }`}
                     >
                       Service & contexte
-                      <ArrowUpDown className="w-3 h-3" />
+                      {sortField === 'label' ? (
+                        sortDir === 'asc' ? (
+                          <ArrowUp className="w-3.5 h-3.5 text-blue-700" aria-hidden="true" />
+                        ) : (
+                          <ArrowDown className="w-3.5 h-3.5 text-blue-700" aria-hidden="true" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                      )}
                     </button>
                   </th>
                   <th className="px-3 py-3">Adresse Masquer mon e-mail</th>
-                  <th className="px-3 py-3">
+                  <th
+                    aria-sort={
+                      sortField === 'domain'
+                        ? sortDir === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : 'none'
+                    }
+                    className={`px-3 py-3 transition-colors ${
+                      sortField === 'domain'
+                        ? 'bg-blue-50/80 text-blue-800 font-semibold shadow-[inset_0_-2px_0_0_rgb(29,78,216)]'
+                        : ''
+                    }`}
+                  >
                     <button
                       type="button"
                       onClick={() => handleSort('domain')}
-                      className="inline-flex items-center gap-1 hover:text-slate-900 whitespace-nowrap"
+                      className={`inline-flex items-center gap-1 whitespace-nowrap ${
+                        sortField === 'domain' ? 'text-blue-800' : 'hover:text-slate-900'
+                      }`}
                     >
                       Domaine
-                      <ArrowUpDown className="w-3 h-3" />
+                      {sortField === 'domain' ? (
+                        sortDir === 'asc' ? (
+                          <ArrowUp className="w-3.5 h-3.5 text-blue-700" aria-hidden="true" />
+                        ) : (
+                          <ArrowDown className="w-3.5 h-3.5 text-blue-700" aria-hidden="true" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                      )}
                     </button>
                   </th>
-                  <th className="px-3 py-3">
+                  <th
+                    aria-sort={
+                      sortField === 'createTimestamp'
+                        ? sortDir === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : 'none'
+                    }
+                    className={`px-3 py-3 transition-colors ${
+                      sortField === 'createTimestamp'
+                        ? 'bg-blue-50/80 text-blue-800 font-semibold shadow-[inset_0_-2px_0_0_rgb(29,78,216)]'
+                        : ''
+                    }`}
+                  >
                     <button
                       type="button"
                       onClick={() => handleSort('createTimestamp')}
-                      className="inline-flex items-center gap-1 hover:text-slate-900 whitespace-nowrap"
+                      className={`inline-flex items-center gap-1 whitespace-nowrap ${
+                        sortField === 'createTimestamp'
+                          ? 'text-blue-800'
+                          : 'hover:text-slate-900'
+                      }`}
                     >
                       Création
-                      <ArrowUpDown className="w-3 h-3" />
+                      {sortField === 'createTimestamp' ? (
+                        sortDir === 'asc' ? (
+                          <ArrowUp className="w-3.5 h-3.5 text-blue-700" aria-hidden="true" />
+                        ) : (
+                          <ArrowDown className="w-3.5 h-3.5 text-blue-700" aria-hidden="true" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                      )}
                     </button>
                   </th>
-                  <th className="px-3 py-3">
+                  <th
+                    aria-sort={
+                      sortField === 'isActive'
+                        ? sortDir === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : 'none'
+                    }
+                    className={`px-3 py-3 transition-colors ${
+                      sortField === 'isActive'
+                        ? 'bg-blue-50/80 text-blue-800 font-semibold shadow-[inset_0_-2px_0_0_rgb(29,78,216)]'
+                        : ''
+                    }`}
+                  >
                     <button
                       type="button"
                       onClick={() => handleSort('isActive')}
-                      className="inline-flex items-center gap-1 hover:text-slate-900 whitespace-nowrap"
+                      className={`inline-flex items-center gap-1 whitespace-nowrap ${
+                        sortField === 'isActive' ? 'text-blue-800' : 'hover:text-slate-900'
+                      }`}
                     >
                       Statut
-                      <ArrowUpDown className="w-3 h-3" />
+                      {sortField === 'isActive' ? (
+                        sortDir === 'asc' ? (
+                          <ArrowUp className="w-3.5 h-3.5 text-blue-700" aria-hidden="true" />
+                        ) : (
+                          <ArrowDown className="w-3.5 h-3.5 text-blue-700" aria-hidden="true" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                      )}
                     </button>
                   </th>
                   <th className="px-4 py-3 text-right">File</th>

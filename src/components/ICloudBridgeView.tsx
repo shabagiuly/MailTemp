@@ -6,7 +6,6 @@ import {
   Download,
   FileCode2,
   FileJson,
-  Play,
   Send,
   ShieldCheck,
   Smartphone,
@@ -29,7 +28,6 @@ interface ICloudBridgeViewProps {
   aliases: HideMyEmailAlias[];
   onImportText: (raw: string) => void;
   onResetSampleData: () => void;
-  onApplyLocalSimulation: () => void;
   importError: string | null;
   importSuccess: string | null;
 }
@@ -40,12 +38,10 @@ export const ICloudBridgeView: React.FC<ICloudBridgeViewProps> = ({
   aliases,
   onImportText,
   onResetSampleData,
-  onApplyLocalSimulation,
   importError,
   importSuccess,
 }) => {
   const [activeTab, setActiveTab] = useState<BridgeTab>('bookmarklet');
-  const [dryRun, setDryRun] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [pastedJson, setPastedJson] = useState('');
   const [selectedExtFile, setSelectedExtFile] = useState('manifest.json');
@@ -86,14 +82,14 @@ export const ICloudBridgeView: React.FC<ICloudBridgeViewProps> = ({
     extensionFiles.find((f) => f.filename === selectedExtFile) ?? extensionFiles[0];
 
   const batchScript = useMemo(
-    () => generateBatchExecutionScript(aliases, dryRun),
-    [aliases, dryRun]
+    () => generateBatchExecutionScript(aliases),
+    [aliases]
   );
 
   const batchBookmarkletHref = useMemo(() => {
     if (queueCounts.total === 0) return '';
-    return generateBatchBookmarklet(buildBatchPayload(aliases, dryRun));
-  }, [aliases, dryRun, queueCounts.total]);
+    return generateBatchBookmarklet(buildBatchPayload(aliases));
+  }, [aliases, queueCounts.total]);
 
   const copyText = async (text: string, id: string) => {
     try {
@@ -124,7 +120,7 @@ export const ICloudBridgeView: React.FC<ICloudBridgeViewProps> = ({
   };
 
   const handlePushBatchToExtension = () => {
-    const payload = buildBatchPayload(aliases, dryRun);
+    const payload = buildBatchPayload(aliases);
     window.postMessage(
       { type: 'CLAIRALIAS_QUEUE_BATCH', payload },
       window.location.origin
@@ -285,35 +281,13 @@ export const ICloudBridgeView: React.FC<ICloudBridgeViewProps> = ({
 
           {/* Step 2 Bookmarklet for applying batch */}
           <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-semibold text-slate-900">
-                  2. Appliquer votre lot sur iCloud.com ({queueCounts.total} actions préparées)
-                </h3>
-                <p className="mt-1 text-sm text-slate-600">
-                  Une fois vos adresses marquées dans le gestionnaire, copiez ce second favori et lancez-le depuis votre onglet <span className="font-mono text-xs">icloud.com</span>.
-                </p>
-              </div>
-              <div className="inline-flex items-center p-1 bg-slate-100 rounded-lg shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setDryRun(true)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                    dryRun ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-                  }`}
-                >
-                  Simulation (sûr)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDryRun(false)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                    !dryRun ? 'bg-red-600 text-white shadow-xs' : 'text-slate-600'
-                  }`}
-                >
-                  Exécution réelle
-                </button>
-              </div>
+            <div>
+              <h3 className="text-base font-semibold text-slate-900">
+                2. Appliquer votre lot sur iCloud.com ({queueCounts.total} actions préparées)
+              </h3>
+              <p className="mt-1 text-sm text-slate-600">
+                Une fois vos adresses marquées dans le gestionnaire, copiez ce second favori et lancez-le depuis votre onglet <span className="font-mono text-xs">icloud.com</span>.
+              </p>
             </div>
 
             {queueCounts.total === 0 ? (
@@ -339,14 +313,6 @@ export const ICloudBridgeView: React.FC<ICloudBridgeViewProps> = ({
                         Copier le favori d'exécution ({queueCounts.total})
                       </>
                     )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onApplyLocalSimulation}
-                    className="h-10 px-3.5 inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
-                  >
-                    <Play className="w-3.5 h-3.5" />
-                    Mettre à jour la liste locale
                   </button>
                 </div>
                 <p className="text-xs text-slate-500">
@@ -612,27 +578,6 @@ export const ICloudBridgeView: React.FC<ICloudBridgeViewProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center p-1 bg-slate-100 rounded-lg">
-                  <button
-                    type="button"
-                    onClick={() => setDryRun(true)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                      dryRun ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-                    }`}
-                  >
-                    Simulation (sûr)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDryRun(false)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                      !dryRun ? 'bg-red-600 text-white shadow-xs' : 'text-slate-600'
-                    }`}
-                  >
-                    Exécution réelle
-                  </button>
-                </div>
-
                 <button
                   type="button"
                   onClick={() => copyText(batchScript, 'console-batch')}
@@ -655,9 +600,7 @@ export const ICloudBridgeView: React.FC<ICloudBridgeViewProps> = ({
                   type="button"
                   onClick={() =>
                     downloadFile(
-                      dryRun
-                        ? 'clairalias-batch-simulation.js'
-                        : 'clairalias-batch-icloud.js',
+                      'clairalias-batch-icloud.js',
                       batchScript,
                       'application/javascript'
                     )
