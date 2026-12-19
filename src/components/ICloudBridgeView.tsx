@@ -6,6 +6,7 @@ import {
   Download,
   FileCode2,
   FileJson,
+  RefreshCw,
   Send,
   ShieldCheck,
   Smartphone,
@@ -27,6 +28,7 @@ import {
 interface ICloudBridgeViewProps {
   aliases: HideMyEmailAlias[];
   onImportText: (raw: string) => void;
+  onApplyQueuedToLocalList: () => void;
   onResetSampleData: () => void;
   importError: string | null;
   importSuccess: string | null;
@@ -37,6 +39,7 @@ type BridgeTab = 'bookmarklet' | 'extension' | 'manual';
 export const ICloudBridgeView: React.FC<ICloudBridgeViewProps> = ({
   aliases,
   onImportText,
+  onApplyQueuedToLocalList,
   onResetSampleData,
   importError,
   importSuccess,
@@ -97,7 +100,21 @@ export const ICloudBridgeView: React.FC<ICloudBridgeViewProps> = ({
       setCopiedId(id);
       setTimeout(() => setCopiedId((c) => (c === id ? null : c)), 1800);
     } catch {
-      // ignore clipboard errors
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+        setCopiedId(id);
+        setTimeout(() => setCopiedId((c) => (c === id ? null : c)), 1800);
+      } catch {
+        // ignore clipboard errors
+      }
     }
   };
 
@@ -145,6 +162,86 @@ export const ICloudBridgeView: React.FC<ICloudBridgeViewProps> = ({
 
   return (
     <div className="space-y-6 max-w-5xl">
+      {/* Priority Batch Execution Card (shown FIRST whenever actions are queued) */}
+      {queueCounts.total > 0 && (
+        <section className="bg-blue-50 border border-blue-200 rounded-xl p-5 space-y-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-slate-900">
+              Lot prêt à exécuter sur iCloud.com ({queueCounts.total}{' '}
+              {queueCounts.total > 1 ? 'actions' : 'action'})
+            </h2>
+            <p className="text-xs text-slate-600">
+              <span className="font-mono font-semibold tabular-nums text-slate-800">
+                {queueCounts.deactivate}
+              </span>{' '}
+              à désactiver ·{' '}
+              <span className="font-mono font-semibold tabular-nums text-slate-800">
+                {queueCounts.reactivate}
+              </span>{' '}
+              à réactiver ·{' '}
+              <span className="font-mono font-semibold tabular-nums text-slate-800">
+                {queueCounts.remove}
+              </span>{' '}
+              à supprimer
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => copyText(batchBookmarkletHref, 'bm-batch')}
+              className="h-10 px-4 inline-flex items-center gap-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
+            >
+              {copiedId === 'bm-batch' ? (
+                <>
+                  <Check className="w-4 h-4" />
+                  Favori d'exécution copié
+                </>
+              ) : (
+                <>
+                  <Copy className="w-4 h-4" />
+                  Copier le favori iOS ({queueCounts.total})
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onApplyQueuedToLocalList}
+              className="h-10 px-4 inline-flex items-center gap-2 text-xs font-semibold text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg transition-colors whitespace-nowrap"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-blue-700" />
+              Actualiser ma liste locale
+            </button>
+
+            <button
+              type="button"
+              onClick={() => copyText(batchScript, 'console-batch-top')}
+              className="h-10 px-3.5 inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap"
+            >
+              {copiedId === 'console-batch-top' ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  Script copié
+                </>
+              ) : (
+                <>
+                  <Terminal className="w-3.5 h-3.5 text-slate-500" />
+                  Copier le script console
+                </>
+              )}
+            </button>
+          </div>
+
+          <p className="text-xs text-slate-600 leading-relaxed">
+            1. Copiez le favori ci-dessus et lancez-le depuis votre onglet{' '}
+            <span className="font-mono text-slate-800">icloud.com</span> (les appels{' '}
+            <span className="font-mono">/v1/hme/*</span> fonctionnent directement sur Safari iOS).{' '}
+            2. Appuyez ensuite sur <strong>« Actualiser ma liste locale »</strong> pour refléter ces changements dans ClairAlias sans réexporter votre liste.
+          </p>
+        </section>
+      )}
+
       {/* Intro + Segmented Method Switcher */}
       <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
         <div className="flex items-start gap-3">
@@ -279,48 +376,17 @@ export const ICloudBridgeView: React.FC<ICloudBridgeViewProps> = ({
             </div>
           </section>
 
-          {/* Step 2 Bookmarklet for applying batch */}
-          <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-            <div>
+          {/* Step 2 note when no batch is currently queued */}
+          {queueCounts.total === 0 && (
+            <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-2">
               <h3 className="text-base font-semibold text-slate-900">
-                2. Appliquer votre lot sur iCloud.com ({queueCounts.total} actions préparées)
+                2. Appliquer votre lot sur iCloud.com
               </h3>
-              <p className="mt-1 text-sm text-slate-600">
-                Une fois vos adresses marquées dans le gestionnaire, copiez ce second favori et lancez-le depuis votre onglet <span className="font-mono text-xs">icloud.com</span>.
-              </p>
-            </div>
-
-            {queueCounts.total === 0 ? (
               <p className="text-xs text-slate-500">
-                Sélectionnez d'abord des adresses dans le <strong>Gestionnaire d'alias</strong> et marquez-les à désactiver ou supprimer.
+                Sélectionnez d'abord des adresses dans le <strong>Gestionnaire d'alias</strong> et marquez-les à désactiver, réactiver ou supprimer : le favori d'exécution et le bouton de mise à jour locale s'afficheront alors tout en haut de cette page.
               </p>
-            ) : (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => copyText(batchBookmarkletHref, 'bm-batch')}
-                    className="h-10 px-4 inline-flex items-center gap-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap"
-                  >
-                    {copiedId === 'bm-batch' ? (
-                      <>
-                        <Check className="w-4 h-4 text-emerald-400" />
-                        Favori d'exécution copié
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-4 h-4" />
-                        Copier le favori d'exécution ({queueCounts.total})
-                      </>
-                    )}
-                  </button>
-                </div>
-                <p className="text-xs text-slate-500">
-                  Pensez à remplacer l’URL du second favori dans Safari à chaque nouveau lot (utilisez les appels <span className="font-mono">/v1/hme/*</span> compatibles Safari iOS sans blocage CORS).
-                </p>
-              </div>
-            )}
-          </section>
+            </section>
+          )}
         </div>
       )}
 

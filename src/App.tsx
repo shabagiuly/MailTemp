@@ -60,6 +60,7 @@ export default function App() {
   const [importSuccess, setImportSuccess] = useState<string | null>(null);
   const [modalPasteText, setModalPasteText] = useState('');
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const [undoAliasesSnapshot, setUndoAliasesSnapshot] = useState<HideMyEmailAlias[] | null>(null);
 
   useEffect(() => {
     try {
@@ -186,6 +187,62 @@ export default function App() {
       )
     );
     setIsSampleMode(false);
+  };
+
+  const handleApplyQueuedToLocalList = () => {
+    const deactivated = aliases.filter(
+      (a) => a.queuedAction === 'deactivate' && a.isActive
+    ).length;
+    const reactivated = aliases.filter(
+      (a) => a.queuedAction === 'reactivate' && !a.isActive
+    ).length;
+    const deleted = aliases.filter((a) => a.queuedAction === 'delete').length;
+    const total = deactivated + reactivated + deleted;
+    if (total === 0) return;
+
+    setUndoAliasesSnapshot(aliases);
+    setAliases((prev) =>
+      prev
+        .filter((a) => a.queuedAction !== 'delete')
+        .map((a) => {
+          if (a.queuedAction === 'deactivate') {
+            return { ...a, isActive: false, queuedAction: 'none' };
+          }
+          if (a.queuedAction === 'reactivate') {
+            return { ...a, isActive: true, queuedAction: 'none' };
+          }
+          return a;
+        })
+    );
+    setSelectedIds(new Set());
+    setLastSelectedId(null);
+    setIsSampleMode(false);
+    setActiveView('manager');
+    window.scrollTo({ top: 0 });
+
+    const parts: string[] = [];
+    if (deactivated > 0) {
+      parts.push(`${deactivated} désactivé${deactivated > 1 ? 's' : ''}`);
+    }
+    if (reactivated > 0) {
+      parts.push(`${reactivated} réactivé${reactivated > 1 ? 's' : ''}`);
+    }
+    if (deleted > 0) {
+      parts.push(`${deleted} supprimé${deleted > 1 ? 's' : ''}`);
+    }
+    setStatusBanner(`Liste locale actualisée : ${parts.join(', ')}.`);
+  };
+
+  const handleUndoLocalUpdate = () => {
+    if (!undoAliasesSnapshot) return;
+    setAliases(undoAliasesSnapshot);
+    setUndoAliasesSnapshot(null);
+    setStatusBanner(null);
+  };
+
+  const handleOpenBridge = () => {
+    setActiveView('bridge');
+    window.scrollTo({ top: 0 });
   };
 
   const handleImportText = (raw: string) => {
@@ -417,13 +474,27 @@ export default function App() {
               className="bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-lg flex items-center justify-between gap-4"
             >
               <span>{statusBanner}</span>
-              <button
-                type="button"
-                onClick={() => setStatusBanner(null)}
-                className="text-slate-300 hover:text-white"
-              >
-                Fermer
-              </button>
+              <div className="flex items-center gap-3 shrink-0">
+                {undoAliasesSnapshot && (
+                  <button
+                    type="button"
+                    onClick={handleUndoLocalUpdate}
+                    className="text-blue-300 hover:text-blue-200 underline underline-offset-2 whitespace-nowrap"
+                  >
+                    Annuler
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusBanner(null);
+                    setUndoAliasesSnapshot(null);
+                  }}
+                  className="text-slate-300 hover:text-white whitespace-nowrap"
+                >
+                  Fermer
+                </button>
+              </div>
             </div>
           )}
 
@@ -436,7 +507,7 @@ export default function App() {
               onSelectAllVisible={handleSelectAllVisible}
               onClearSelection={() => setSelectedIds(new Set())}
               onQueueBatchAction={handleQueueBatchAction}
-              onOpenBridge={() => setActiveView('bridge')}
+              onOpenBridge={handleOpenBridge}
               onOpenImportModal={() => setImportModalOpen(true)}
             />
           )}
@@ -445,6 +516,7 @@ export default function App() {
             <ICloudBridgeView
               aliases={aliases}
               onImportText={handleImportText}
+              onApplyQueuedToLocalList={handleApplyQueuedToLocalList}
               onResetSampleData={handleResetSampleData}
               importError={importError}
               importSuccess={importSuccess}
