@@ -1,0 +1,32 @@
+{
+  "id": "./",
+  "name": "ClairAlias — Alias Masquer mon e-mail",
+  "short_name": "ClairAlias",
+  "description": "Triez, filtrez, désactivez et supprimez par lots vos adresses Masquer mon e-mail iCloud+ en toute sécurité, 100 % en local.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#1d4ed8",
+  "background_color": "#1e3a8a",
+  "icons": [
+    {
+      "src": "./pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

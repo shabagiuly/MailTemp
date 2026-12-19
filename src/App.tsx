@@ -252,7 +252,12 @@ export default function App() {
     <div className="min-h-screen flex bg-slate-50 text-slate-900">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white border-r border-slate-200">
-        <div className="h-16 px-6 flex items-center border-b border-slate-200">
+        <div className="h-16 px-6 flex items-center gap-2.5 border-b border-slate-200">
+          <img
+            src="./pwa-192x192.png"
+            alt=""
+            className="w-8 h-8 rounded-lg shrink-0"
+          />
           <span className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap">
             ClairAlias
           </span>
@@ -316,9 +321,16 @@ export default function App() {
           />
           <aside className="relative w-72 max-w-full bg-white h-full border-r border-slate-200 flex flex-col">
             <div className="h-16 px-5 flex items-center justify-between border-b border-slate-200">
-              <span className="font-display text-lg font-bold text-slate-900">
-                ClairAlias
-              </span>
+              <div className="flex items-center gap-2.5">
+                <img
+                  src="./pwa-192x192.png"
+                  alt=""
+                  className="w-7 h-7 rounded-lg shrink-0"
+                />
+                <span className="font-display text-lg font-bold text-slate-900">
+                  ClairAlias
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
@@ -368,6 +380,11 @@ export default function App() {
               <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-2 text-sm truncate">
+              <img
+                src="./pwa-192x192.png"
+                alt=""
+                className="w-6 h-6 rounded-md shrink-0 lg:hidden"
+              />
               <span className="font-medium text-slate-500 hidden sm:inline">
                 ClairAlias
               </span>
